@@ -30,12 +30,13 @@ input, select, button {
   font-size:16px;
 }
 button { background:#3b82f6; color:white; }
-.row { display:flex; gap:8px; }
-.row button { flex:1; }
 .stats { display:flex; justify-content:space-between; }
 .green { color:#22c55e; }
 .red { color:#ef4444; }
 .blue { color:#60a5fa; }
+ul { list-style:none; padding:0; }
+li { margin-bottom:12px; }
+.small { font-size:12px; opacity:0.7; }
 </style>
 </head>
 
@@ -44,7 +45,7 @@ button { background:#3b82f6; color:white; }
 <h1>💸 Mon Budget</h1>
 
 <div class="card">
-  <input type="month" id="month" />
+  <input type="month" id="month">
 </div>
 
 <div class="card stats">
@@ -55,19 +56,19 @@ button { background:#3b82f6; color:white; }
 
 <div class="card">
   <h3>Ajouter une opération</h3>
-  <input id="amount" type="number" placeholder="Montant €" />
-  <div class="row">
-    <button onclick="type='expense'">Dépense</button>
-    <button onclick="type='income'">Revenu</button>
-  </div>
-  <select id="category"></select>
-  <button onclick="addTransaction()">Ajouter</button>
+  <input id="amount" type="number" placeholder="Montant €">
+  <select id="type">
+    <option value="expense">Dépense</option>
+    <option value="income">Revenu</option>
+  </select>
+  <input id="category" placeholder="Catégorie">
+  <input id="date" type="date">
+  <button onclick="addOperation()">Ajouter</button>
 </div>
 
 <div class="card">
-  <h3>Ajouter une catégorie</h3>
-  <input id="newCategory" placeholder="Nom de la catégorie" />
-  <button onclick="addCategory()">Ajouter catégorie</button>
+  <h3>Opérations</h3>
+  <ul id="operations"></ul>
 </div>
 
 <div class="card">
@@ -75,80 +76,82 @@ button { background:#3b82f6; color:white; }
 </div>
 
 <script>
-let type = "expense";
-const transactions = JSON.parse(localStorage.getItem("transactions")) || [];
-const categories = JSON.parse(localStorage.getItem("categories")) 
-  || ["Logement","Nourriture","Transport","Loisirs"];
+let operations = JSON.parse(localStorage.getItem("operations")) || [];
 
 const monthInput = document.getElementById("month");
 monthInput.value = new Date().toISOString().slice(0,7);
 
 function save() {
-  localStorage.setItem("transactions", JSON.stringify(transactions));
-  localStorage.setItem("categories", JSON.stringify(categories));
+  localStorage.setItem("operations", JSON.stringify(operations));
 }
 
-function refreshCategories() {
-  const select = document.getElementById("category");
-  select.innerHTML="";
-  categories.forEach(c=>{
-    const o=document.createElement("option");
-    o.text=c;
-    select.add(o);
-  });
-}
+function addOperation() {
+  const amount = Number(document.getElementById("amount").value);
+  const type = document.getElementById("type").value;
+  const category = document.getElementById("category").value;
+  const date = document.getElementById("date").value;
 
-function addCategory(){
-  const name=document.getElementById("newCategory").value;
-  if(!name) return;
-  categories.push(name);
-  document.getElementById("newCategory").value="";
-  save();
-  refreshCategories();
-}
+  if (!amount || !category || !date) return;
 
-function addTransaction(){
-  const amount=+document.getElementById("amount").value;
-  if(!amount) return;
-  transactions.push({
+  operations.push({
+    id: Date.now(),
     amount,
     type,
-    category:document.getElementById("category").value,
-    month:monthInput.value
+    category,
+    date
   });
-  document.getElementById("amount").value="";
+
   save();
-  update();
+  render();
 }
 
-const ctx=document.getElementById("chart");
-const chart=new Chart(ctx,{
-  type:"doughnut",
-  data:{labels:[],datasets:[{data:[]}]}
-});
+function deleteOperation(id) {
+  operations = operations.filter(o => o.id !== id);
+  save();
+  render();
+}
 
-function update(){
-  let inc=0, exp=0;
-  const cats={};
-  transactions.filter(t=>t.month===monthInput.value)
-    .forEach(t=>{
-      if(t.type==="income") inc+=t.amount;
-      else exp+=t.amount;
-      cats[t.category]=(cats[t.category]||0)+t.amount;
-    });
+function render() {
+  const month = monthInput.value;
+  const list = operations.filter(o => o.date.startsWith(month));
 
-  document.getElementById("income").innerText=inc;
-  document.getElementById("expense").innerText=exp;
-  document.getElementById("balance").innerText=inc-exp;
+  let income = 0, expense = 0;
+  const cats = {};
+  const ul = document.getElementById("operations");
+  ul.innerHTML = "";
 
-  chart.data.labels=Object.keys(cats);
-  chart.data.datasets[0].data=Object.values(cats);
+  list.forEach(o => {
+    if (o.type === "income") income += o.amount;
+    else expense += o.amount;
+
+    cats[o.category] = (cats[o.category] || 0) + o.amount;
+
+    const li = document.createElement("li");
+    li.innerHTML = `
+      <strong>${o.category}</strong> — ${o.amount} €
+      <div class="small">${o.date}</div>
+      <button onclick="deleteOperation(${o.id})">🗑️ Supprimer</button>
+    `;
+    ul.appendChild(li);
+  });
+
+  document.getElementById("income").textContent = income;
+  document.getElementById("expense").textContent = expense;
+  document.getElementById("balance").textContent = income - expense;
+
+  chart.data.labels = Object.keys(cats);
+  chart.data.datasets[0].data = Object.values(cats);
   chart.update();
 }
 
-monthInput.onchange=update;
-refreshCategories();
-update();
+monthInput.onchange = render;
+
+const chart = new Chart(document.getElementById("chart"), {
+  type: "doughnut",
+  data: { labels: [], datasets: [{ data: [] }] }
+});
+
+render();
 </script>
 
 </body>
